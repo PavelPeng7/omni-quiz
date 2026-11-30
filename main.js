@@ -329,6 +329,17 @@ function parseApiBaseUrl(value) {
 // src/opencode-go.ts
 var goBaseUrl = "https://opencode.ai/inference/go/openai/v1";
 var catalogUrl = "https://opencode.ai/inference/go/v1/models";
+function conversationHeaders(version) {
+  let session;
+  return (go, key) => {
+    const headers = key ? { Authorization: `Bearer ${key}` } : {};
+    if (go) {
+      headers["User-Agent"] = `omni-quiz/${version}`;
+      headers["x-opencode-session"] = session ??= crypto.randomUUID();
+    }
+    return headers;
+  };
+}
 async function getGoModels(key, request) {
   if (!key.trim()) throw new Error("\u8BF7\u8F93\u5165 OpenCode Go API Key");
   const response = await request({
@@ -362,13 +373,19 @@ var AiSettings = class extends import_obsidian.PluginSettingTab {
   constructor(plugin, storage) {
     super(plugin.app, plugin);
     this.storage = storage;
+    this.version = plugin.manifest.version;
   }
   storage;
   sessionKeys = /* @__PURE__ */ new Map();
+  version;
   readKey(id) {
     return this.app.secretStorage?.getSecret(id) ?? this.sessionKeys.get(id) ?? "";
   }
-  complete = async (instruction, payload) => {
+  createCompletion() {
+    const headers = conversationHeaders(this.version);
+    return (instruction, payload) => this.complete(instruction, payload, headers);
+  }
+  async complete(instruction, payload, headers) {
     const connection = this.storage.getConnection();
     const go = connection.provider === "opencode-go";
     const baseUrl = go ? goBaseUrl : connection.baseUrl;
@@ -383,7 +400,7 @@ var AiSettings = class extends import_obsidian.PluginSettingTab {
       method: "POST",
       contentType: "application/json",
       throw: false,
-      headers: key ? { Authorization: `Bearer ${key}` } : {},
+      headers: headers(go, key),
       body: JSON.stringify({ model, messages: [
         { role: "system", content: instruction },
         { role: "user", content: JSON.stringify(payload) }
@@ -391,7 +408,15 @@ var AiSettings = class extends import_obsidian.PluginSettingTab {
     }).catch(() => {
       throw new Error("\u65E0\u6CD5\u8FDE\u63A5 AI \u670D\u52A1\uFF0C\u8BF7\u68C0\u67E5\u5730\u5740\u548C\u7F51\u7EDC\u540E\u91CD\u8BD5");
     });
-    if (response.status < 200 || response.status >= 300) throw new Error(`AI \u670D\u52A1\u8FD4\u56DE HTTP ${response.status}\uFF0C\u8BF7\u68C0\u67E5\u8FDE\u63A5\u8BBE\u7F6E\u540E\u91CD\u8BD5`);
+    if (response.status < 200 || response.status >= 300) {
+      let code;
+      try {
+        code = response.json?.error?.code ?? response.json?.error?.type;
+      } catch {
+      }
+      const detail = typeof code === "string" && /^[\w.-]{1,80}$/.test(code) ? `\uFF08${code}\uFF09` : "";
+      throw new Error(`AI \u670D\u52A1\u8FD4\u56DE HTTP ${response.status}${detail}\uFF0C\u8BF7\u68C0\u67E5\u8FDE\u63A5\u8BBE\u7F6E\u540E\u91CD\u8BD5`);
+    }
     try {
       const content = response.json?.choices?.[0]?.message?.content;
       if (typeof content !== "string") throw new Error();
@@ -399,7 +424,7 @@ var AiSettings = class extends import_obsidian.PluginSettingTab {
     } catch {
       throw new Error("\u6A21\u578B\u672A\u8FD4\u56DE\u6709\u6548 JSON\uFF0C\u8BF7\u91CD\u8BD5\u6216\u66F4\u6362\u6A21\u578B");
     }
-  };
+  }
   display() {
     const saved = this.storage.getConnection();
     this.displayConnection(saved.provider === "opencode-go" || !saved.baseUrl && !saved.model);
@@ -2403,7 +2428,7 @@ var OmniQuizPlugin = class extends import_obsidian4.Plugin {
     this.addSettingTab(ai);
     const openGenerator = (file, body, selection = "") => {
       const material = quizMaterial(body, selection);
-      new GenerateQuizModal(this.app, file, material.text, material.scope, ai.complete).open();
+      new GenerateQuizModal(this.app, file, material.text, material.scope, ai.createCompletion()).open();
     };
     const addGenerateItem = (menu, generate) => {
       menu.addItem((item) => item.setTitle("\u751F\u6210 AI \u6D4B\u9A8C").setIcon("list-checks").onClick(generate));
@@ -2467,7 +2492,7 @@ var OmniQuizPlugin = class extends import_obsidian4.Plugin {
               ctx.sourcePath,
               storage,
               focusCoordinator,
-              ai.complete
+              ai.createCompletion()
             )
           );
         } catch (error) {

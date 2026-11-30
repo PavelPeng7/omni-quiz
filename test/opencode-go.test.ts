@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getGoModels, goBaseUrl } from "../src/opencode-go";
+import { conversationHeaders, getGoModels, goBaseUrl } from "../src/opencode-go";
 import { normalizePluginData, QuizStorage } from "../src/storage";
+
+test("Go inference identifies Omni Quiz and routes retries in the same conversation", () => {
+	const forRequest = conversationHeaders("0.3.2");
+	const headers = forRequest(true, "key");
+	assert.equal(headers.Authorization, "Bearer key");
+	assert.equal(headers["User-Agent"], "omni-quiz/0.3.2");
+	assert.match(headers["x-opencode-session"], /^[a-f0-9-]{36}$/i);
+	assert.deepEqual(forRequest(true, "key"), headers);
+	assert.deepEqual(forRequest(false, "custom"), { Authorization: "Bearer custom" });
+	assert.notEqual(conversationHeaders("0.3.2")(true, "key")["x-opencode-session"], headers["x-opencode-session"]);
+});
 
 test("reads the key's Go catalog and offers chat models in service order", async () => {
 	const models = await getGoModels("  test-key  ", async options => {

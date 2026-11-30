@@ -2,7 +2,7 @@ import { App, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, requestUr
 import { generateQuiz, questionLabels, type Complete, type GenerationOptions } from "./ai";
 import { formatCorrectAnswer } from "./evaluator";
 import { parseApiBaseUrl } from "./connection";
-import { getGoModels, goBaseUrl } from "./opencode-go";
+import { conversationHeaders, getGoModels, goBaseUrl } from "./opencode-go";
 import type { QuizStorage } from "./storage";
 import type { AiConnection, CognitiveLevel, QuizData } from "./types";
 
@@ -11,16 +11,23 @@ const goSecretId = "omni-quiz-opencode-go-key";
 
 export class AiSettings extends PluginSettingTab {
 	private sessionKeys = new Map<string, string>();
+	private readonly version: string;
 
 	constructor(plugin: Plugin, private readonly storage: QuizStorage) {
 		super(plugin.app, plugin);
+		this.version = plugin.manifest.version;
 	}
 
 	private readKey(id: string): string {
 		return this.app.secretStorage?.getSecret(id) ?? this.sessionKeys.get(id) ?? "";
 	}
 
-	readonly complete: Complete = async (instruction, payload) => {
+	createCompletion(): Complete {
+		const headers = conversationHeaders(this.version);
+		return (instruction, payload) => this.complete(instruction, payload, headers);
+	}
+
+	private async complete(instruction: string, payload: unknown, headers: ReturnType<typeof conversationHeaders>) {
 		const connection = this.storage.getConnection();
 		const go = connection.provider === "opencode-go";
 		const baseUrl = go ? goBaseUrl : connection.baseUrl;
@@ -32,19 +39,24 @@ export class AiSettings extends PluginSettingTab {
 		const key = this.readKey(go ? goSecretId : secretId);
 		const response = await requestUrl({
 			url: url.href, method: "POST", contentType: "application/json", throw: false,
-			headers: key ? { Authorization: `Bearer ${key}` } : {},
+			headers: headers(go, key),
 			body: JSON.stringify({ model, messages: [
 				{ role: "system", content: instruction },
 				{ role: "user", content: JSON.stringify(payload) },
 			] }),
 		}).catch(() => { throw new Error("无法连接 AI 服务，请检查地址和网络后重试"); });
-		if (response.status < 200 || response.status >= 300) throw new Error(`AI 服务返回 HTTP ${response.status}，请检查连接设置后重试`);
+		if (response.status < 200 || response.status >= 300) {
+			let code: unknown;
+			try { code = response.json?.error?.code ?? response.json?.error?.type; } catch { /* Non-JSON error page. */ }
+			const detail = typeof code === "string" && /^[\w.-]{1,80}$/.test(code) ? `（${code}）` : "";
+			throw new Error(`AI 服务返回 HTTP ${response.status}${detail}，请检查连接设置后重试`);
+		}
 		try {
 			const content: unknown = response.json?.choices?.[0]?.message?.content;
 			if (typeof content !== "string") throw new Error();
 			return JSON.parse(content.trim().replace(/^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/i, "$1"));
 		} catch { throw new Error("模型未返回有效 JSON，请重试或更换模型"); }
-	};
+	}
 
 	display(): void {
 		const saved = this.storage.getConnection();

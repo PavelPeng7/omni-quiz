@@ -1,6 +1,18 @@
 export const goBaseUrl = "https://opencode.ai/inference/go/openai/v1";
 const catalogUrl = "https://opencode.ai/inference/go/v1/models";
 
+export function conversationHeaders(version: string) {
+	let session: string | undefined;
+	return (go: boolean, key: string): Record<string, string> => {
+		const headers: Record<string, string> = key ? { Authorization: `Bearer ${key}` } : {};
+		if (go) {
+			headers["User-Agent"] = `omni-quiz/${version}`;
+			headers["x-opencode-session"] = session ??= crypto.randomUUID();
+		}
+		return headers;
+	};
+}
+
 type CatalogRequest = (options: {
 	url: string; method: string; headers: Record<string, string>; throw: false;
 }) => Promise<{ status: number; readonly json: unknown }>;

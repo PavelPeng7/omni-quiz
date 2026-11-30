@@ -18,7 +18,7 @@ export default class OmniQuizPlugin extends Plugin {
 		this.addSettingTab(ai);
 		const openGenerator = (file: TFile, body: string, selection = "") => {
 			const material = quizMaterial(body, selection);
-			new GenerateQuizModal(this.app, file, material.text, material.scope, ai.complete).open();
+			new GenerateQuizModal(this.app, file, material.text, material.scope, ai.createCompletion()).open();
 		};
 		const addGenerateItem = (menu: Menu, generate: () => void) => {
 			menu.addItem(item => item.setTitle("生成 AI 测验").setIcon("list-checks").onClick(generate));
@@ -83,7 +83,7 @@ export default class OmniQuizPlugin extends Plugin {
 							ctx.sourcePath,
 							storage,
 							focusCoordinator,
-							ai.complete,
+							ai.createCompletion(),
 						),
 					);
 				} catch (error) {
