@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { generateQuiz, gradeAnswer, quizMaterial, type GenerationOptions } from "../src/ai";
 import { normalizePluginData, QuizStorage } from "../src/storage";
+import { inferenceError } from "../src/connection";
 import type { QuizData, ShortAnswerQuestion } from "../src/types";
 
 const question: ShortAnswerQuestion = {
@@ -10,6 +11,18 @@ const question: ShortAnswerQuestion = {
 };
 const options: GenerationOptions = { count: 5, types: ["short_answer"], min: "L1", max: "L3" };
 const quiz: QuizData = { schemaVersion: 2, id: "sample", title: "测验", mode: "standard", questions: [question] };
+
+test("HTTP errors show the model and the provider's explanation even without a code", () => {
+	for (const text of ['{"error":{"message":"Model unavailable"}}', '{"message":"Model unavailable"}',
+		'{"error":"Model unavailable"}', "Model unavailable"]) {
+		assert.equal(inferenceError(400, text, "example", ""), "HTTP 400 · example：Model unavailable");
+	}
+	assert.equal(inferenceError(400, '{"error":{"type":"BadRequest","message":"Rejected abc-123"}}', "example", "abc-123"),
+		"HTTP 400 · example（BadRequest）：Rejected [已隐藏]");
+	for (const text of ["", "<html>Gateway</html>", '{"payload":"note contents"}']) {
+		assert.match(inferenceError(400, text, "example", ""), /未提供具体原因/);
+	}
+});
 
 test("editor selections take precedence and file generation uses only the Markdown body", () => {
 	const body = "\uFEFF---\r\ntags: [private]\r\n---\r\n第一段\n---\n第二段";

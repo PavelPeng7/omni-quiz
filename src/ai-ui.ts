@@ -1,7 +1,7 @@
 import { App, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, requestUrl } from "obsidian";
 import { generateQuiz, questionLabels, type Complete, type GenerationOptions } from "./ai";
 import { formatCorrectAnswer } from "./evaluator";
-import { parseApiBaseUrl } from "./connection";
+import { inferenceError, parseApiBaseUrl } from "./connection";
 import { conversationHeaders, getGoModels, goBaseUrl } from "./opencode-go";
 import type { QuizStorage } from "./storage";
 import type { AiConnection, CognitiveLevel, QuizData } from "./types";
@@ -46,10 +46,7 @@ export class AiSettings extends PluginSettingTab {
 			] }),
 		}).catch(() => { throw new Error("无法连接 AI 服务，请检查地址和网络后重试"); });
 		if (response.status < 200 || response.status >= 300) {
-			let code: unknown;
-			try { code = response.json?.error?.code ?? response.json?.error?.type; } catch { /* Non-JSON error page. */ }
-			const detail = typeof code === "string" && /^[\w.-]{1,80}$/.test(code) ? `（${code}）` : "";
-			throw new Error(`AI 服务返回 HTTP ${response.status}${detail}，请检查连接设置后重试`);
+			throw new Error(inferenceError(response.status, response.text, model, key));
 		}
 		try {
 			const content: unknown = response.json?.choices?.[0]?.message?.content;

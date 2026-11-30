@@ -5,7 +5,7 @@
 No active execution plan.
 
 The latest completed plan is archived at
-`../completed/2026-12-01-go-session-routing.md`.
+`../completed/2026-12-01-inference-errors.md`.
 
 ## Plan template
 

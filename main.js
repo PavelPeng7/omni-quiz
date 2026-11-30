@@ -325,6 +325,23 @@ function parseApiBaseUrl(value) {
   }
   return null;
 }
+function inferenceError(status, text, model, key) {
+  let message;
+  let code;
+  try {
+    const body = JSON.parse(text);
+    const error = body?.error ?? body;
+    message = typeof error === "string" ? error : error?.message ?? body?.message ?? body?.detail;
+    code = error?.code ?? error?.type;
+  } catch {
+    if (!/^\s*[<{\[]/.test(text)) message = text;
+  }
+  const label = typeof code === "string" && /^[\w.-]{1,80}$/.test(code) ? `\uFF08${code}\uFF09` : "";
+  const reason = typeof message === "string" && message.trim() ? message.trim() : "\u670D\u52A1\u7AEF\u672A\u63D0\u4F9B\u5177\u4F53\u539F\u56E0";
+  const diagnostic = `HTTP ${status} \xB7 ${model}${label}\uFF1A${reason}`;
+  const redacted = key ? diagnostic.split(key).join("[\u5DF2\u9690\u85CF]") : diagnostic;
+  return redacted.replace(/Bearer\s+[^\s,;"']+/gi, "Bearer [\u5DF2\u9690\u85CF]").replace(/\s+/g, " ").slice(0, 600);
+}
 
 // src/opencode-go.ts
 var goBaseUrl = "https://opencode.ai/inference/go/openai/v1";
@@ -409,13 +426,7 @@ var AiSettings = class extends import_obsidian.PluginSettingTab {
       throw new Error("\u65E0\u6CD5\u8FDE\u63A5 AI \u670D\u52A1\uFF0C\u8BF7\u68C0\u67E5\u5730\u5740\u548C\u7F51\u7EDC\u540E\u91CD\u8BD5");
     });
     if (response.status < 200 || response.status >= 300) {
-      let code;
-      try {
-        code = response.json?.error?.code ?? response.json?.error?.type;
-      } catch {
-      }
-      const detail = typeof code === "string" && /^[\w.-]{1,80}$/.test(code) ? `\uFF08${code}\uFF09` : "";
-      throw new Error(`AI \u670D\u52A1\u8FD4\u56DE HTTP ${response.status}${detail}\uFF0C\u8BF7\u68C0\u67E5\u8FDE\u63A5\u8BBE\u7F6E\u540E\u91CD\u8BD5`);
+      throw new Error(inferenceError(response.status, response.text, model, key));
     }
     try {
       const content = response.json?.choices?.[0]?.message?.content;
