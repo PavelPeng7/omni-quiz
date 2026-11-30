@@ -1,4 +1,3 @@
-"use strict";
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __getOwnPropNames = Object.getOwnPropertyNames;
@@ -321,25 +320,58 @@ function parseApiBaseUrl(value) {
   return null;
 }
 
+// src/opencode-go.ts
+var goBaseUrl = "https://opencode.ai/inference/go/openai/v1";
+var catalogUrl = "https://opencode.ai/inference/go/v1/models";
+async function getGoModels(key, request) {
+  if (!key.trim()) throw new Error("\u8BF7\u8F93\u5165 OpenCode Go API Key");
+  const response = await request({
+    url: catalogUrl,
+    method: "GET",
+    headers: { Authorization: `Bearer ${key.trim()}` },
+    throw: false
+  }).catch(() => {
+    throw new Error("\u65E0\u6CD5\u8FDE\u63A5 OpenCode Go\uFF0C\u8BF7\u68C0\u67E5\u7F51\u7EDC\u540E\u91CD\u8BD5");
+  });
+  if (response.status === 401) throw new Error("Key \u65E0\u6548\u6216\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u8F93\u5165");
+  if (response.status === 403) throw new Error("\u6B64 Key \u7F3A\u5C11\u8BFB\u53D6\u6A21\u578B\u7684\u6743\u9650\uFF08Models \u203A Read\uFF09");
+  if (response.status !== 200) throw new Error(`\u8BFB\u53D6\u6A21\u578B\u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
+  const body = response.json;
+  if (!body || typeof body !== "object" || !("data" in body) || !Array.isArray(body.data))
+    throw new Error("\u6A21\u578B\u76EE\u5F55\u683C\u5F0F\u65E0\u6548\uFF0C\u8BF7\u91CD\u8BD5");
+  const models = /* @__PURE__ */ new Map();
+  for (const item of body.data) {
+    if (item?.type === "chat" && typeof item.id === "string" && item.id.trim()) {
+      models.set(item.id, typeof item.name === "string" && item.name.trim() ? item.name : item.id);
+    }
+  }
+  if (!models.size) throw new Error("\u76EE\u5F55\u4E2D\u6CA1\u6709\u53EF\u786E\u8BA4\u7684\u804A\u5929\u6A21\u578B\uFF0C\u8BF7\u68C0\u67E5\u5DE5\u4F5C\u533A\u6743\u9650\u6216\u7A0D\u540E\u91CD\u8BD5");
+  return models;
+}
+
 // src/ai-ui.ts
 var secretId = "omni-quiz-api-key";
+var goSecretId = "omni-quiz-opencode-go-key";
 var AiSettings = class extends import_obsidian.PluginSettingTab {
   constructor(plugin, storage) {
     super(plugin.app, plugin);
     this.storage = storage;
   }
   storage;
-  sessionKey = "";
-  get key() {
-    return this.app.secretStorage?.getSecret(secretId) ?? this.sessionKey;
+  sessionKeys = /* @__PURE__ */ new Map();
+  readKey(id) {
+    return this.app.secretStorage?.getSecret(id) ?? this.sessionKeys.get(id) ?? "";
   }
   complete = async (instruction, payload) => {
-    const { baseUrl, model } = this.storage.getConnection();
+    const connection = this.storage.getConnection();
+    const go = connection.provider === "opencode-go";
+    const baseUrl = go ? goBaseUrl : connection.baseUrl;
+    const { model } = connection;
     if (!baseUrl || !model) throw new Error("\u8BF7\u5728 Omni Quiz \u8BBE\u7F6E\u4E2D\u586B\u5199 API \u5730\u5740\u548C\u6A21\u578B\u540D");
     const url = parseApiBaseUrl(baseUrl);
     if (!url) throw new Error("API \u5730\u5740\u65E0\u6548");
     url.pathname = url.pathname.replace(/\/+$/, "") + "/chat/completions";
-    const key = this.key;
+    const key = this.readKey(go ? goSecretId : secretId);
     const response = await (0, import_obsidian.requestUrl)({
       url: url.href,
       method: "POST",
@@ -363,33 +395,98 @@ var AiSettings = class extends import_obsidian.PluginSettingTab {
     }
   };
   display() {
+    const saved = this.storage.getConnection();
+    this.displayConnection(saved.provider === "opencode-go" || !saved.baseUrl && !saved.model);
+  }
+  displayConnection(go) {
     const root = this.containerEl;
     root.empty();
     root.addClass("quiz-container");
-    const connection = this.storage.getConnection();
-    let key = this.key;
-    new import_obsidian.Setting(root).setName("API \u57FA\u7840\u5730\u5740").addText((field) => field.setPlaceholder("https://api.example.com/v1").setValue(connection.baseUrl).onChange((value) => {
-      connection.baseUrl = value.trim();
-    }));
-    new import_obsidian.Setting(root).setName("\u6A21\u578B\u540D").addText((field) => field.setValue(connection.model).onChange((value) => {
-      connection.model = value.trim();
-    }));
-    new import_obsidian.Setting(root).setName("API Key").setDesc(this.app.secretStorage ? "\u4F7F\u7528 Obsidian \u5BC6\u94A5\u5B58\u50A8\u3002\u53EF\u7559\u7A7A\u4EE5\u8FDE\u63A5\u514D\u5BC6\u670D\u52A1\u3002" : "\u5F53\u524D Obsidian \u7248\u672C\u4EC5\u5728\u672C\u6B21\u8FD0\u884C\u4E2D\u4FDD\u7559\u5BC6\u94A5\u3002").addText((field) => {
+    const saved = this.storage.getConnection();
+    const connection = go === (saved.provider === "opencode-go") ? saved : { baseUrl: "", model: "" };
+    const id = go ? goSecretId : secretId;
+    let key = this.readKey(id);
+    new import_obsidian.Setting(root).setName("AI \u670D\u52A1").addDropdown((menu) => menu.addOptions({ go: "OpenCode Go", custom: "\u81EA\u5B9A\u4E49\u517C\u5BB9\u670D\u52A1" }).setValue(go ? "go" : "custom").onChange((value) => this.displayConnection(value === "go")));
+    if (go) {
+      connection.provider = "opencode-go";
+      connection.baseUrl = goBaseUrl;
+    } else {
+      new import_obsidian.Setting(root).setName("API \u57FA\u7840\u5730\u5740").addText((field) => field.setPlaceholder("https://api.example.com/v1").setValue(connection.baseUrl).onChange((value) => {
+        connection.baseUrl = value.trim();
+      }));
+      new import_obsidian.Setting(root).setName("\u6A21\u578B\u540D").addText((field) => field.setValue(connection.model).onChange((value) => {
+        connection.model = value.trim();
+      }));
+    }
+    let onKeyChange = () => {
+    };
+    new import_obsidian.Setting(root).setName("API Key").setDesc(this.app.secretStorage ? "\u4F7F\u7528 Obsidian \u5BC6\u94A5\u5B58\u50A8\u3002" : "\u5F53\u524D Obsidian \u7248\u672C\u4EC5\u5728\u672C\u6B21\u8FD0\u884C\u4E2D\u4FDD\u7559\u5BC6\u94A5\u3002").addText((field) => {
       field.inputEl.type = "password";
       field.setValue(key).onChange((value) => {
         key = value.trim();
+        onKeyChange();
       });
     });
-    new import_obsidian.Setting(root).addButton((button) => button.setButtonText("\u4FDD\u5B58\u8FDE\u63A5").onClick(async () => {
+    const modelSetting = go ? new import_obsidian.Setting(root).setName("\u804A\u5929\u6A21\u578B") : null;
+    const save = new import_obsidian.Setting(root);
+    save.addButton((button) => button.setButtonText("\u4FDD\u5B58\u8FDE\u63A5").onClick(async () => {
       try {
+        if (go && (!key || !connection.model)) return;
+        if (!go && connection.baseUrl && !parseApiBaseUrl(connection.baseUrl)) throw new Error();
+        if (this.app.secretStorage) this.app.secretStorage.setSecret(id, key);
+        else this.sessionKeys.set(id, key);
         await this.storage.saveConnection(connection);
-        if (this.app.secretStorage) this.app.secretStorage.setSecret(secretId, key);
-        else this.sessionKey = key;
         new import_obsidian.Notice("AI \u8FDE\u63A5\u8BBE\u7F6E\u5DF2\u4FDD\u5B58");
       } catch {
         new import_obsidian.Notice("\u4FDD\u5B58\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5 API \u57FA\u7840\u5730\u5740\u5E76\u91CD\u8BD5");
       }
     }));
+    if (!modelSetting) return;
+    let revision = 0;
+    let timer;
+    const win = root.ownerDocument.defaultView;
+    const current = (version) => version === revision && modelSetting.settingEl.isConnected;
+    modelSetting.addDropdown((menu) => {
+      const load = async () => {
+        win?.clearTimeout(timer);
+        const version = ++revision;
+        if (!key) return;
+        modelSetting.setDesc("\u6B63\u5728\u8BFB\u53D6\u6A21\u578B\u2026");
+        try {
+          const models = await getGoModels(key, import_obsidian.requestUrl);
+          if (!current(version)) return;
+          menu.selectEl.empty();
+          for (const [model, label] of models) menu.addOption(model, label);
+          if (!models.has(connection.model)) connection.model = menu.getValue();
+          menu.setValue(connection.model).setDisabled(false);
+          modelSetting.setDesc(`\u5DF2\u8BFB\u53D6 ${models.size} \u4E2A\u804A\u5929\u6A21\u578B`);
+          save.setDisabled(false);
+        } catch (error) {
+          if (current(version)) modelSetting.setDesc(error instanceof Error ? error.message : "\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5");
+        }
+      };
+      menu.onChange((value) => {
+        connection.model = value;
+      });
+      if (connection.model && key) menu.addOption(connection.model, connection.model);
+      else menu.setDisabled(true);
+      save.setDisabled(!key || !connection.model);
+      onKeyChange = () => {
+        ++revision;
+        win?.clearTimeout(timer);
+        connection.model = "";
+        menu.selectEl.empty();
+        menu.setDisabled(true);
+        save.setDisabled(true);
+        modelSetting.setDesc(key ? "\u7B49\u5F85\u8BFB\u53D6\u6A21\u578B\u2026" : "\u8F93\u5165 Key \u540E\u81EA\u52A8\u8BFB\u53D6");
+        if (key) timer = win?.setTimeout(() => {
+          if (modelSetting.settingEl.isConnected) void load();
+        }, 600);
+      };
+      modelSetting.addButton((refresh) => refresh.setButtonText("\u8BFB\u53D6\u6A21\u578B").onClick(load));
+      if (key) void load();
+      else modelSetting.setDesc("\u8F93\u5165 Key \u540E\u81EA\u52A8\u8BFB\u53D6");
+    });
   }
 };
 var GenerateQuizModal = class extends import_obsidian.Modal {
@@ -2061,7 +2158,11 @@ function parseV2Data(value) {
     };
   }
   const ai = value.ai;
-  return { schemaVersion: 2, quizzes, ...isRecord2(ai) && typeof ai.baseUrl === "string" && (!ai.baseUrl || parseApiBaseUrl(ai.baseUrl)) && typeof ai.model === "string" ? { ai: { baseUrl: ai.baseUrl, model: ai.model } } : {} };
+  return { schemaVersion: 2, quizzes, ...isRecord2(ai) && typeof ai.baseUrl === "string" && (!ai.baseUrl || parseApiBaseUrl(ai.baseUrl)) && typeof ai.model === "string" ? { ai: {
+    baseUrl: ai.baseUrl,
+    model: ai.model,
+    ...ai.provider === "opencode-go" ? { provider: ai.provider } : {}
+  } } : {} };
 }
 function migrateLegacyData(value) {
   if (!isRecord2(value.results)) return { ...EMPTY_PLUGIN_DATA, quizzes: {} };

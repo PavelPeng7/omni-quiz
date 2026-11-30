@@ -33,6 +33,11 @@ Source notes ──> generator skill ──> Schema v2 quiz Markdown
 
 Optional AI calls use Obsidian requestUrl for Chat Completions. ai-ui.ts owns connection settings, the generation dialog and transport. ai.ts validates generated quizzes and rubric matches. API keys use Obsidian secret storage when available, otherwise session memory.
 
+OpenCode Go uses a fixed provider endpoint and a separate secret. Its settings
+read the authenticated model catalog through `opencode-go.ts` and offer chat
+models for the same generation and grading transport. Connections saved without
+a provider continue to use the custom endpoint and its original secret.
+
 ## Module boundaries
 
 ### Domain and validation

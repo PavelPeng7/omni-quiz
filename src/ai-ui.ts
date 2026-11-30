@@ -2,29 +2,34 @@ import { App, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, requestUr
 import { generateQuiz, questionLabels, type Complete, type GenerationOptions } from "./ai";
 import { formatCorrectAnswer } from "./evaluator";
 import { parseApiBaseUrl } from "./connection";
+import { getGoModels, goBaseUrl } from "./opencode-go";
 import type { QuizStorage } from "./storage";
-import type { CognitiveLevel, QuizData } from "./types";
+import type { AiConnection, CognitiveLevel, QuizData } from "./types";
 
 const secretId = "omni-quiz-api-key";
+const goSecretId = "omni-quiz-opencode-go-key";
 
 export class AiSettings extends PluginSettingTab {
-	private sessionKey = "";
+	private sessionKeys = new Map<string, string>();
 
 	constructor(plugin: Plugin, private readonly storage: QuizStorage) {
 		super(plugin.app, plugin);
 	}
 
-	private get key(): string {
-		return this.app.secretStorage?.getSecret(secretId) ?? this.sessionKey;
+	private readKey(id: string): string {
+		return this.app.secretStorage?.getSecret(id) ?? this.sessionKeys.get(id) ?? "";
 	}
 
 	readonly complete: Complete = async (instruction, payload) => {
-		const { baseUrl, model } = this.storage.getConnection();
+		const connection = this.storage.getConnection();
+		const go = connection.provider === "opencode-go";
+		const baseUrl = go ? goBaseUrl : connection.baseUrl;
+		const { model } = connection;
 		if (!baseUrl || !model) throw new Error("请在 Omni Quiz 设置中填写 API 地址和模型名");
 		const url = parseApiBaseUrl(baseUrl);
 		if (!url) throw new Error("API 地址无效");
 		url.pathname = url.pathname.replace(/\/+$/, "") + "/chat/completions";
-		const key = this.key;
+		const key = this.readKey(go ? goSecretId : secretId);
 		const response = await requestUrl({
 			url: url.href, method: "POST", contentType: "application/json", throw: false,
 			headers: key ? { Authorization: `Bearer ${key}` } : {},
@@ -42,30 +47,95 @@ export class AiSettings extends PluginSettingTab {
 	};
 
 	display(): void {
+		const saved = this.storage.getConnection();
+		this.displayConnection(saved.provider === "opencode-go" || (!saved.baseUrl && !saved.model));
+	}
+
+	private displayConnection(go: boolean): void {
 		const root = this.containerEl;
 		root.empty();
 		root.addClass("quiz-container");
-		const connection = this.storage.getConnection();
-		let key = this.key;
-		new Setting(root).setName("API 基础地址").addText(field =>
+		const saved = this.storage.getConnection();
+		const connection: AiConnection = go === (saved.provider === "opencode-go")
+			? saved : { baseUrl: "", model: "" };
+		const id = go ? goSecretId : secretId;
+		let key = this.readKey(id);
+		new Setting(root).setName("AI 服务").addDropdown(menu => menu
+			.addOptions({ go: "OpenCode Go", custom: "自定义兼容服务" })
+			.setValue(go ? "go" : "custom").onChange(value => this.displayConnection(value === "go")));
+		if (go) {
+			connection.provider = "opencode-go";
+			connection.baseUrl = goBaseUrl;
+		} else {
+			new Setting(root).setName("API 基础地址").addText(field =>
 			field.setPlaceholder("https://api.example.com/v1").setValue(connection.baseUrl)
 				.onChange(value => { connection.baseUrl = value.trim(); }));
-		new Setting(root).setName("模型名").addText(field =>
+			new Setting(root).setName("模型名").addText(field =>
 			field.setValue(connection.model).onChange(value => { connection.model = value.trim(); }));
+		}
+		let onKeyChange = () => {};
 		new Setting(root).setName("API Key")
-			.setDesc(this.app.secretStorage ? "使用 Obsidian 密钥存储。可留空以连接免密服务。" : "当前 Obsidian 版本仅在本次运行中保留密钥。")
+			.setDesc(this.app.secretStorage ? "使用 Obsidian 密钥存储。" : "当前 Obsidian 版本仅在本次运行中保留密钥。")
 			.addText(field => {
 				field.inputEl.type = "password";
-				field.setValue(key).onChange(value => { key = value.trim(); });
+				field.setValue(key).onChange(value => { key = value.trim(); onKeyChange(); });
 			});
-		new Setting(root).addButton(button => button.setButtonText("保存连接").onClick(async () => {
+		const modelSetting = go ? new Setting(root).setName("聊天模型") : null;
+		const save = new Setting(root);
+		save.addButton(button => button.setButtonText("保存连接").onClick(async () => {
 			try {
+				if (go && (!key || !connection.model)) return;
+				if (!go && connection.baseUrl && !parseApiBaseUrl(connection.baseUrl)) throw new Error();
+				if (this.app.secretStorage) this.app.secretStorage.setSecret(id, key);
+				else this.sessionKeys.set(id, key);
 				await this.storage.saveConnection(connection);
-				if (this.app.secretStorage) this.app.secretStorage.setSecret(secretId, key);
-				else this.sessionKey = key;
 				new Notice("AI 连接设置已保存");
 			} catch { new Notice("保存失败，请检查 API 基础地址并重试"); }
 		}));
+		if (!modelSetting) return;
+		let revision = 0;
+		let timer: number | undefined;
+		const win = root.ownerDocument.defaultView;
+		const current = (version: number) => version === revision && modelSetting.settingEl.isConnected;
+		modelSetting.addDropdown(menu => {
+			const load = async () => {
+				win?.clearTimeout(timer);
+				const version = ++revision;
+				if (!key) return;
+				modelSetting.setDesc("正在读取模型…");
+				try {
+					const models = await getGoModels(key, requestUrl);
+					if (!current(version)) return;
+					menu.selectEl.empty();
+					for (const [model, label] of models) menu.addOption(model, label);
+					if (!models.has(connection.model)) connection.model = menu.getValue();
+					menu.setValue(connection.model).setDisabled(false);
+					modelSetting.setDesc(`已读取 ${models.size} 个聊天模型`);
+					save.setDisabled(false);
+				} catch (error) {
+					if (current(version)) modelSetting.setDesc(error instanceof Error ? error.message : "读取失败，请重试");
+				}
+			};
+			menu.onChange(value => { connection.model = value; });
+			if (connection.model && key) menu.addOption(connection.model, connection.model);
+			else menu.setDisabled(true);
+			save.setDisabled(!key || !connection.model);
+			onKeyChange = () => {
+				++revision;
+				win?.clearTimeout(timer);
+				connection.model = "";
+				menu.selectEl.empty();
+				menu.setDisabled(true);
+				save.setDisabled(true);
+				modelSetting.setDesc(key ? "等待读取模型…" : "输入 Key 后自动读取");
+				if (key) timer = win?.setTimeout(() => {
+					if (modelSetting.settingEl.isConnected) void load();
+				}, 600);
+			};
+			modelSetting.addButton(refresh => refresh.setButtonText("读取模型").onClick(load));
+			if (key) void load();
+			else modelSetting.setDesc("输入 Key 后自动读取");
+		});
 	}
 }
 

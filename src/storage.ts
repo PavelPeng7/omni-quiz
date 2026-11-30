@@ -103,7 +103,8 @@ function parseV2Data(value: Record<string, unknown>): QuizPluginData | null {
 	const ai = value.ai;
 	return { schemaVersion: 2, quizzes, ...(isRecord(ai) && typeof ai.baseUrl === "string" &&
 		(!ai.baseUrl || parseApiBaseUrl(ai.baseUrl)) && typeof ai.model === "string"
-		? { ai: { baseUrl: ai.baseUrl, model: ai.model } } : {}) };
+		? { ai: { baseUrl: ai.baseUrl, model: ai.model,
+			...(ai.provider === "opencode-go" ? { provider: ai.provider } : {}) } } : {}) };
 }
 
 function migrateLegacyData(value: Record<string, unknown>): QuizPluginData {

@@ -88,6 +88,7 @@ export interface QuizHistory {
 }
 
 export interface AiConnection {
+	provider?: "opencode-go";
 	baseUrl: string;
 	model: string;
 }
