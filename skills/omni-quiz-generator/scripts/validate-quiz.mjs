@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 
 const QUIZ_BLOCK = /```quiz[ \t]*\r?\n([\s\S]*?)\r?\n```/g;
 const LEVELS = ["L1", "L2", "L3", "L4"];
-const TYPES = ["single", "multiple", "true_false", "fill_blank"];
+const TYPES = ["single", "multiple", "true_false", "fill_blank", "short_answer"];
 const QUIZ_KEYS = new Set(["schemaVersion", "id", "title", "mode", "difficulty", "questions"]);
 const DIFFICULTY_KEYS = new Set(["min", "max"]);
 const COMMON_QUESTION_KEYS = ["id", "type", "level", "question", "explanation"];
@@ -13,6 +13,7 @@ const TYPE_KEYS = {
 	single: new Set([...COMMON_QUESTION_KEYS, "options", "answer"]),
 	multiple: new Set([...COMMON_QUESTION_KEYS, "options", "answer"]),
 	true_false: new Set([...COMMON_QUESTION_KEYS, "answer"]),
+	short_answer: new Set([...COMMON_QUESTION_KEYS, "referenceAnswer", "rubric"]),
 	fill_blank: new Set([...COMMON_QUESTION_KEYS, "answers", "caseSensitive"]),
 };
 const OPTION_KEYS = new Set(["id", "text"]);
@@ -99,6 +100,7 @@ function validateQuestion(candidate, index) {
 	const type = requireEnum(question.type, TYPES, `${location}.type`);
 	rejectUnknownKeys(question, TYPE_KEYS[type], location);
 	const id = requireNonEmptyString(question.id, `${location}.id`);
+	if (id in Object.prototype) throw new ValidationError("Reserved question ID");
 	const level = requireEnum(question.level, LEVELS, `${location}.level`);
 	requireNonEmptyString(question.question, `${location}.question`);
 	if (Object.hasOwn(question, "explanation") && typeof question.explanation !== "string") {
@@ -131,6 +133,11 @@ function validateQuestion(candidate, index) {
 		if (typeof question.answer !== "boolean") {
 			throw new ValidationError(`${location}.answer must be a boolean`);
 		}
+	} else if (type === "short_answer") {
+		requireNonEmptyString(question.referenceAnswer, location + ".referenceAnswer");
+		if (!Array.isArray(question.rubric) || !question.rubric.length) throw new ValidationError("Missing rubric");
+		const points = question.rubric.map(point => requireNonEmptyString(point, location + ".rubric").trim());
+		if (new Set(points).size !== points.length) throw new ValidationError("Duplicate rubric item");
 	} else {
 		if (!Array.isArray(question.answers) || question.answers.length === 0) {
 			throw new ValidationError(`${location}.answers must contain at least one accepted answer`);

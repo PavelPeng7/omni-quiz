@@ -18,7 +18,8 @@ Users must be able to:
 4. Retry a question without erasing the original learning signal.
 5. Start a new session and compare repeated study attempts.
 6. Browse all valid quizzes in a Vault and identify weak cognitive levels.
-7. Generate Schema v2 Quiz Markdown from grounded source material using the bundled authoring skill.
+7. Generate Schema v2 Quiz Markdown from grounded source material using the bundled authoring skill or the editor's AI generation command.
+8. Preview generated questions and criteria, save a new neighboring note, and submit short answers for optional AI grading.
 
 ## Shipped assessment model
 
@@ -27,7 +28,7 @@ Users must be able to:
 | Mode | Purpose | Current behavior |
 | --- | --- | --- |
 | `quick` | Lightweight recall check | Usually single-choice; legacy format maps here |
-| `standard` | Mixed objective assessment | Single, multiple, true/false, and fill-blank questions |
+| `standard` | Mixed assessment | Objective questions and rubric-graded short answers |
 
 Modes describe assessment intent. They do not silently generate, truncate, or randomize questions at runtime.
 
@@ -47,6 +48,7 @@ Levels are authored metadata. The plugin visualizes them but does not infer or r
 - `single`: exactly one option ID is correct.
 - `multiple`: the submitted set must exactly equal the correct option-ID set.
 - `true_false`: the answer is a JSON boolean.
+- `short_answer`: individual rubric criteria earn one point each. All criteria must match for first-attempt correctness. The final score weights questions equally.
 - `fill_blank`: any configured accepted answer matches after trimming; case is ignored unless enabled.
 
 ## Learning evidence
@@ -80,7 +82,7 @@ An unresolved wrong answer is a current catalog question whose latest attempt ac
 ## Content and persistence rules
 
 - Quiz Markdown contains content only; it never contains selected answers or progress.
-- Plugin data contains progress only; it does not duplicate question text or correct answers.
+- Plugin data contains progress and non-secret AI connection settings; it does not duplicate question text or correct answers.
 - `quiz.id` and `question.id` are durable identities, not display labels.
 - New generated quizzes use Schema v2 and exactly one `quiz` block per generated document.
 - The generator must validate structure locally and must not invent unsupported facts to meet a requested count.
@@ -90,11 +92,10 @@ An unresolved wrong answer is a current catalog question whose latest attempt ac
 - Legacy single-choice blocks without `schemaVersion`, `mode`, `type`, or `level` remain readable.
 - Legacy saved results are migrated when loaded, within the limits of the old data (only the last answer can be recovered).
 - The plugin remains compatible with the minimum Obsidian version declared in `manifest.json`.
-- The runtime remains network-independent and mobile-compatible.
+- Objective quizzes remain offline and mobile-compatible. Optional AI generation and short-answer grading use the user's configured endpoint.
 
 ## Current non-goals
 
-- LLM grading or automatic short-answer scoring.
 - Essay, ordering, matching, drag/drop, or rich-media question types.
 - Adaptive generation, spaced repetition scheduling, or wrong-answer variants.
 - Cloud accounts, cross-device sync beyond the user's Vault/plugin-data sync.

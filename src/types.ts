@@ -51,7 +51,14 @@ export interface FillBlankQuestion extends BaseQuestion {
 	caseSensitive: boolean;
 }
 
+export interface ShortAnswerQuestion extends BaseQuestion {
+	type: "short_answer";
+	referenceAnswer: string;
+	rubric: string[];
+}
+
 export type QuizQuestion =
+	| ShortAnswerQuestion
 	| SingleQuestion
 	| MultipleQuestion
 	| TrueFalseQuestion
@@ -63,6 +70,8 @@ export interface QuestionAttempt {
 	answer: AnswerValue;
 	correct: boolean;
 	answeredAt: number;
+	/** One result per rubric item in authoring order. */
+	matches?: boolean[];
 }
 
 export interface QuizSession {
@@ -78,7 +87,13 @@ export interface QuizHistory {
 	sessions: QuizSession[];
 }
 
+export interface AiConnection {
+	baseUrl: string;
+	model: string;
+}
+
 export interface QuizPluginData {
+	ai?: AiConnection;
 	schemaVersion: 2;
 	quizzes: Record<string, QuizHistory>;
 }
@@ -87,6 +102,7 @@ export interface QuizStatistics {
 	answeredCount: number;
 	correctCount: number;
 	firstCorrectCount: number;
+	scorePercent: number;
 	accuracy: number | null;
 	firstAccuracy: number | null;
 	completedSessionCount: number;

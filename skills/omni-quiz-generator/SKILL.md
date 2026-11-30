@@ -1,6 +1,6 @@
 ---
 name: omni-quiz-generator
-description: Generate or update Obsidian quiz Markdown files for the current Omni Quiz schema. Use when turning notes, articles, lessons, documentation, or pasted knowledge into a quiz, test, self-check, review exercise, or `*.quiz.md` file—even for short requests such as “出题”, “生成测试题”, or “做个测验”. Supports single-choice, multiple-choice, true/false, fill-in-the-blank, and L1–L4 cognitive levels. Do not use for implementing the plugin, unrelated surveys, or general question answering.
+description: Generate or update Obsidian quiz Markdown files for the current Omni Quiz schema. Use when turning notes, articles, lessons, documentation, or pasted knowledge into a quiz, test, self-check, review exercise, or `*.quiz.md` file—even for short requests such as “出题”, “生成测试题”, or “做个测验”. Supports single-choice, multiple-choice, true/false, fill-in-the-blank, rubric-graded short answers, and L1–L4 cognitive levels. Do not use for implementing the plugin, unrelated surveys, or general question answering.
 ---
 
 # Omni Quiz document generator
@@ -14,10 +14,10 @@ Generate:
 - One normal Markdown file with exactly one `quiz` fenced block containing strict JSON.
 - Schema v2 (`"schemaVersion": 2`) for all new quizzes.
 - `quick` mode for a short, lightweight single-choice review when the user explicitly asks for it.
-- `standard` mode by default, using any suitable mix of `single`, `multiple`, `true_false`, and `fill_blank` questions.
+- `standard` mode by default, using any suitable mix of `single`, `multiple`, `true_false`, `fill_blank`, and `short_answer` questions.
 - A cognitive `level` of `L1`, `L2`, `L3`, or `L4` on every question.
 
-Do not add unsupported short-answer or essay types, AI/API fields, Anki or spaced-repetition fields, dashboard data, or answer-history fields. Do not modify source notes. User progress belongs in the plugin's `data.json`, never in quiz Markdown.
+Do not add essay types, AI/API fields, Anki or spaced-repetition fields, dashboard data, or answer-history fields. Do not modify source notes. User progress belongs in the plugin's `data.json`, never in quiz Markdown.
 
 ## Inputs and defaults
 
@@ -53,6 +53,7 @@ Choose each type deliberately:
 - `single`: exactly one defensible option is correct.
 - `multiple`: two or more options are independently correct and the correct set is unambiguous. Do not use it merely to disguise a single-choice question.
 - `true_false`: the statement is precise and not a trivial wording trick.
+- `short_answer`: use a referenceAnswer and a non-empty rubric of distinct, equally weighted criteria when AI grading is desired.
 - `fill_blank`: the missing term is central and accepted variants can be enumerated. Avoid long free-form responses.
 
 For option questions, make distractors plausible but clearly wrong from the source. Avoid joke options, obvious length clues, “all/none of the above”, double negatives, and inter-question dependencies. Explain the correct answer and, when useful, the tempting misconception. For fill blanks, include only genuinely equivalent accepted answers.

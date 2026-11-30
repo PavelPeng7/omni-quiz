@@ -135,6 +135,6 @@ test("the bundled standard sample demonstrates all supported question types", as
 	assert.ok(block?.[1]);
 	assert.deepEqual(
 		parseQuiz(block[1]).questions.map((question) => question.type),
-		["single", "multiple", "true_false", "fill_blank"],
+		["single", "multiple", "true_false", "fill_blank", "short_answer"],
 	);
 });

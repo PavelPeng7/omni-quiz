@@ -1,4 +1,5 @@
 import type {
+	AiConnection,
 	AnswerValue,
 	QuestionAttempt,
 	QuizData,
@@ -36,7 +37,10 @@ function parseAttempt(value: unknown): QuestionAttempt | null {
 	) {
 		return null;
 	}
-	return { answer, correct: value.correct, answeredAt: value.answeredAt };
+	const matches = value.matches;
+	if (matches !== undefined && (!Array.isArray(matches) || !matches.length ||
+		!matches.every(item => typeof item === "boolean") || matches.every(Boolean) !== value.correct)) return null;
+	return { answer, correct: value.correct, answeredAt: value.answeredAt, ...(matches ? { matches: [...matches] } : {}) };
 }
 
 function parseSession(value: unknown): QuizSession | null {
@@ -95,7 +99,9 @@ function parseV2Data(value: Record<string, unknown>): QuizPluginData | null {
 				.filter((session): session is QuizSession => session !== null),
 		};
 	}
-	return { schemaVersion: 2, quizzes };
+	const ai = value.ai;
+	return { schemaVersion: 2, quizzes, ...(isRecord(ai) && typeof ai.baseUrl === "string" && typeof ai.model === "string"
+		? { ai: { baseUrl: ai.baseUrl, model: ai.model } } : {}) };
 }
 
 function migrateLegacyData(value: Record<string, unknown>): QuizPluginData {
@@ -179,13 +185,14 @@ function cloneData(data: QuizPluginData): QuizPluginData {
 							answer: cloneAnswer(attempt.answer),
 							correct: attempt.correct,
 							answeredAt: attempt.answeredAt,
+							...(attempt.matches ? { matches: [...attempt.matches] } : {}),
 						})),
 					]),
 				),
 			})),
 		};
 	}
-	return { schemaVersion: 2, quizzes };
+	return { schemaVersion: 2, quizzes, ...(data.ai ? { ai: { ...data.ai } } : {}) };
 }
 
 function createSession(now: number, sequence: number): QuizSession {
@@ -217,6 +224,15 @@ export class QuizStorage {
 	onChange(listener: () => void): () => void {
 		this.changeListeners.add(listener);
 		return () => this.changeListeners.delete(listener);
+	}
+
+	getConnection(): AiConnection {
+		return { baseUrl: "", model: "", ...this.data.ai };
+	}
+
+	saveConnection(connection: AiConnection): Promise<void> {
+		this.data.ai = { ...connection };
+		return this.enqueuePersist();
 	}
 
 	getOrCreateCurrentSession(
@@ -267,6 +283,7 @@ export class QuizStorage {
 		answer: AnswerValue,
 		correct: boolean,
 		now = Date.now(),
+		matches?: boolean[],
 	): Promise<void> {
 		const session = this.getSession(quizKey, sessionId);
 		if (!session || session.completedAt !== undefined) {
@@ -274,7 +291,7 @@ export class QuizStorage {
 		}
 		session.answers[questionId] = [
 			...(session.answers[questionId] ?? []),
-			{ answer: cloneAnswer(answer), correct, answeredAt: now },
+			{ answer: cloneAnswer(answer), correct, answeredAt: now, ...(matches ? { matches: [...matches] } : {}) },
 		];
 		return this.enqueuePersist();
 	}
@@ -345,18 +362,22 @@ export class QuizStorage {
 		const session = this.getSession(quizKey, sessionId);
 		let answeredCount = 0;
 		let correctCount = 0;
+		let points = 0;
 		let firstCorrectCount = 0;
 		for (const question of quiz.questions) {
 			const attempts = session?.answers[question.id];
 			if (!attempts || attempts.length === 0) continue;
 			answeredCount += 1;
-			if (attempts.at(-1)?.correct) correctCount += 1;
+			const latest = attempts[attempts.length - 1]!;
+			if (latest.correct) correctCount += 1;
+			points += latest.matches ? latest.matches.filter(Boolean).length / latest.matches.length : Number(latest.correct);
 			if (attempts[0]?.correct) firstCorrectCount += 1;
 		}
 		const history = this.getHistory(quizKey);
 		return {
 			answeredCount,
 			correctCount,
+			scorePercent: Math.round(100 * points / quiz.questions.length),
 			firstCorrectCount,
 			accuracy:
 				answeredCount === 0

@@ -24,6 +24,7 @@ const QUESTION_TYPES = [
 	"multiple",
 	"true_false",
 	"fill_blank",
+	"short_answer",
 ] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -92,6 +93,7 @@ function parseQuestion(value: unknown, legacy: boolean): QuizQuestion {
 	if (!isRecord(value)) throw new QuizParseError("Quiz 包含无效题目");
 
 	const id = readRequiredString(value.id, "id", "题目");
+	if (id in Object.prototype) throw new QuizParseError("题目 ID 无效");
 	const question = readRequiredString(value.question, "question", `题目 ${id}`);
 	const rawType = value.type ?? (legacy ? "single" : undefined);
 	if (
@@ -143,6 +145,16 @@ function parseQuestion(value: unknown, legacy: boolean): QuizQuestion {
 			type: "true_false",
 			answer: value.answer,
 		} satisfies TrueFalseQuestion;
+	}
+
+	if (rawType === "short_answer") {
+		const referenceAnswer = readRequiredString(value.referenceAnswer, "referenceAnswer", id);
+		if (legacy || !Array.isArray(value.rubric) || !value.rubric.length) {
+			throw new QuizParseError("简答题需要 Schema v2 和评分要点");
+		}
+		const rubric = value.rubric.map(item => readRequiredString(item, "rubric", id).trim());
+		if (new Set(rubric).size !== rubric.length) throw new QuizParseError("评分要点重复");
+		return { ...common, type: "short_answer", referenceAnswer, rubric };
 	}
 
 	if (!Array.isArray(value.answers) || value.answers.length === 0) {

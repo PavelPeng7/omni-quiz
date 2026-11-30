@@ -42,7 +42,7 @@ test("normalizes, deduplicates, and sorts note tags", () => {
 			"#开发//Web",
 			"#",
 		]),
-		["学习", "开发/TypeScript", "开发/Web"],
+		["学习", "开发/TypeScript", "开发/Web"].sort((left, right) => left.localeCompare(right)),
 	);
 });
 

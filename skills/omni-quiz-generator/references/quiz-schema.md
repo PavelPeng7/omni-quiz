@@ -30,7 +30,7 @@ interface QuizData {
 
 interface BaseQuestion {
   id: string;
-  type: "single" | "multiple" | "true_false" | "fill_blank";
+  type: "single" | "multiple" | "true_false" | "fill_blank" | "short_answer";
   level: CognitiveLevel;
   question: string;
   explanation?: string;
@@ -57,6 +57,12 @@ interface FillBlankQuestion extends BaseQuestion {
   type: "fill_blank";
   answers: string[];
   caseSensitive?: boolean;
+}
+
+interface ShortAnswerQuestion extends BaseQuestion {
+  type: "short_answer";
+  referenceAnswer: string;
+  rubric: string[]; // Non-empty, distinct scoring criteria. Each contributes one point.
 }
 
 interface QuizOption {
@@ -92,4 +98,4 @@ Preserve the quiz ID and semantically stable question IDs during edits. Never pu
 
 ## Complete mixed example
 
-See [../assets/quiz-template.md](../assets/quiz-template.md) for a ready-to-adapt Schema v2 document containing all four supported question types.
+See [../assets/quiz-template.md](../assets/quiz-template.md) for a ready-to-adapt Schema v2 document containing all five supported question types.

@@ -2,6 +2,8 @@
 
 This index records durable decisions that constrain future implementation. Add a dedicated document in this directory when a decision needs alternatives, migration detail, or staged rollout beyond the summaries below.
 
+Optional AI generation and grading follow the [AI assessment decision](0001-optional-ai-assessment.md).
+
 ## DD-001 — Markdown content, plugin-data progress
 
 **Status:** Accepted

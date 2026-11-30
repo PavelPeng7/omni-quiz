@@ -54,6 +54,7 @@ test("appends attempts without overwriting the first result", async () => {
 	assert.deepEqual(storage.getStatistics(key, session.id, quiz), {
 		answeredCount: 1,
 		correctCount: 1,
+		scorePercent: 50,
 		firstCorrectCount: 0,
 		accuracy: 100,
 		firstAccuracy: 0,

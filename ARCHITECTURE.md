@@ -31,7 +31,7 @@ Source notes ──> generator skill ──> Schema v2 quiz Markdown
 - registers the dashboard `ItemView`, Ribbon entry, and command;
 - migrates history keys when Markdown files are renamed.
 
-The plugin holds no server connection and makes no network requests.
+Optional AI calls use Obsidian requestUrl for Chat Completions. ai-ui.ts owns connection settings, the generation dialog and transport. ai.ts validates generated quizzes and rubric matches. API keys use Obsidian secret storage when available, otherwise session memory.
 
 ## Module boundaries
 
@@ -97,7 +97,7 @@ New content uses Schema v2:
 
 - modes: `quick`, `standard`;
 - cognitive levels: `L1`, `L2`, `L3`, `L4`;
-- question types: `single`, `multiple`, `true_false`, `fill_blank`.
+- question types: `single`, `multiple`, `true_false`, `fill_blank`, `short_answer`.
 
 The complete authoring contract is documented in `skills/omni-quiz-generator/references/quiz-schema.md`. Runtime parsing remains backward-compatible with legacy single-choice blocks.
 
@@ -108,7 +108,7 @@ QuizPluginData
 └── quizzes["<filePath>::<quizId>"]
     └── sessions[]
         └── answers[questionId][]
-            └── { answer, correct, answeredAt }
+            └── { answer, correct, answeredAt, matches? }
 ```
 
 Attempts are append-only. A session may have retries, but learning analytics use each question's first attempt within each session. Completed sessions are immutable from the UI; starting again creates a new session.
@@ -151,7 +151,7 @@ Obsidian loads:
 - Obsidian UI may run in popout windows. DOM constructors and timers must come from the owning document/window.
 - All visual styles must use Obsidian theme variables and remain scoped to plugin roots.
 - Dashboard topics come from Obsidian note tags through the metadata cache; nested tags contribute to each parent topic and do not alter Quiz Schema v2.
-- Vault scans are read-only. Only `Plugin.saveData` writes learning history.
+- Vault scans are read-only. Only `Plugin.saveData` writes learning history. Confirming a generated preview creates a new Markdown file.
 - The dashboard shows at most 100 filtered cards at once; catalog indexing still scans all Markdown files.
 
 ## Extension checklist

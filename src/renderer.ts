@@ -1,3 +1,4 @@
+import { gradeAnswer, questionLabels, type Complete } from "./ai";
 import { MarkdownRenderChild } from "obsidian";
 import { evaluateAnswer, formatAnswer, formatCorrectAnswer } from "./evaluator";
 import type { QuizFocusCoordinator, QuizFocusTarget } from "./navigation";
@@ -10,12 +11,7 @@ import type {
 	QuizQuestion,
 } from "./types";
 
-const TYPE_LABELS: Record<QuizQuestion["type"], string> = {
-	single: "单选",
-	multiple: "多选",
-	true_false: "判断",
-	fill_blank: "填空",
-};
+
 
 function cloneAnswer(answer: AnswerValue): AnswerValue {
 	return Array.isArray(answer) ? [...answer] : answer;
@@ -38,6 +34,7 @@ export class QuizRenderer extends MarkdownRenderChild {
 		private readonly filePath: string,
 		private readonly storage: QuizStorage,
 		private readonly focusCoordinator: QuizFocusCoordinator,
+		private readonly ai: Complete,
 	) {
 		super(containerEl);
 		this.sessionId = storage.getOrCreateCurrentSession(
@@ -69,8 +66,9 @@ export class QuizRenderer extends MarkdownRenderChild {
 	}
 
 	private handleInput(event: Event): void {
-		const input = this.getInput(event);
-		if (!input || input.type !== "text") return;
+		const textarea = this.containerEl.ownerDocument.defaultView?.HTMLTextAreaElement;
+		const input = textarea && event.target instanceof textarea ? event.target : this.getInput(event);
+		if (!input || (input.type !== "text" && input.type !== "textarea")) return;
 		const questionId = input.dataset.questionId;
 		if (!questionId) return;
 		this.drafts.set(questionId, input.value);
@@ -152,7 +150,7 @@ export class QuizRenderer extends MarkdownRenderChild {
 		});
 		questionEl
 			.querySelector<HTMLElement>(
-				'button[data-action="retry"], button[data-action="review"], input:not(:disabled), button[data-action="submit"]',
+				'button[data-action="retry"], button[data-action="review"], input:not(:disabled), textarea:not(:disabled), button[data-action="submit"]',
 			)
 			?.focus({ preventScroll: true });
 		if (viewWindow) {
@@ -189,23 +187,18 @@ export class QuizRenderer extends MarkdownRenderChild {
 		}
 
 		this.pending.add(questionId);
-		this.editing.delete(questionId);
-		this.submittedThisSession.add(questionId);
 		this.saveError = null;
-		const savePromise = this.storage.saveQuestionAttempt(
-			this.quizKey,
-			this.sessionId,
-			questionId,
-			answer,
-			evaluateAnswer(question, answer),
-		);
 		this.render();
 
 		try {
-			await savePromise;
+			const matches = question.type === "short_answer"
+				? await gradeAnswer(this.ai, question, String(answer)) : undefined;
+			const correct = question.type === "short_answer" ? !!matches?.every(Boolean) : evaluateAnswer(question, answer);
+			await this.storage.saveQuestionAttempt(this.quizKey, this.sessionId, questionId, answer, correct, Date.now(), matches);
+			this.editing.delete(questionId);
+			this.submittedThisSession.add(questionId);
 		} catch (error) {
-			this.saveError = "答题记录保存失败，请重试";
-			console.error("Omni Quiz failed to save an answer", error);
+			this.saveError = error instanceof Error ? error.message : "提交失败，请重试";
 		} finally {
 			this.pending.delete(questionId);
 			this.render();
@@ -343,10 +336,15 @@ export class QuizRenderer extends MarkdownRenderChild {
 			text: `${index + 1}. ${question.question}`,
 		});
 		const tags = heading.createDiv({ cls: "quiz-question-tags" });
-		tags.createSpan({ cls: "quiz-badge", text: TYPE_LABELS[question.type] });
+		tags.createSpan({ cls: "quiz-badge", text: questionLabels[question.type] });
 		tags.createSpan({ cls: "quiz-badge", text: question.level });
 
-		if (question.type === "fill_blank") {
+		if (question.type === "short_answer") {
+			const input = questionEl.createEl("textarea", { cls: "quiz-fill-input",
+				attr: { "aria-label": question.question, "data-question-id": question.id, rows: "4" } });
+			input.value = typeof answer === "string" ? answer : "";
+			input.disabled = isLocked || isPending;
+		} else if (question.type === "fill_blank") {
 			this.renderFillBlank(questionEl, question, answer, isLocked || isPending);
 		} else if (question.type === "true_false") {
 			this.renderChoices(
@@ -396,7 +394,7 @@ export class QuizRenderer extends MarkdownRenderChild {
 		} else if (!isCompleted) {
 			const submit = questionEl.createEl("button", {
 				cls: "quiz-submit",
-				text: isPending ? "保存中…" : "提交答案",
+				text: question.type === "short_answer" ? (isPending ? "批改中…" : "提交批改") : (isPending ? "保存中…" : "提交答案"),
 				attr: {
 					type: "button",
 					"data-action": "submit",
@@ -409,7 +407,7 @@ export class QuizRenderer extends MarkdownRenderChild {
 
 	private renderChoices(
 		parent: HTMLElement,
-		question: Exclude<QuizQuestion, { type: "fill_blank" }>,
+		question: Exclude<QuizQuestion, { type: "fill_blank" | "short_answer" }>,
 		options: QuizOption[],
 		answer: AnswerValue | undefined,
 		disabled: boolean,
@@ -494,6 +492,12 @@ export class QuizRenderer extends MarkdownRenderChild {
 			cls: "quiz-result-status",
 			text: attempt.correct ? "✓ 回答正确" : "✕ 回答错误",
 		});
+		if (question.type === "short_answer" && attempt.matches) {
+			resultEl.createDiv({ text: `命中 ${attempt.matches.filter(Boolean).length}/${attempt.matches.length} 个要点` });
+			attempt.matches.forEach((hit, index) => resultEl.createDiv({
+				text: `${hit ? "命中" : "遗漏"} · ${question.rubric[index] ?? `要点 ${index + 1}`}`,
+			}));
+		}
 		if (!attempt.correct) {
 			resultEl.createDiv({
 				text: `${this.submittedThisSession.has(question.id) ? "你的答案" : "你上次回答"}：${formatAnswer(question, attempt.answer)}`,
@@ -529,7 +533,7 @@ export class QuizRenderer extends MarkdownRenderChild {
 			const summary = actions.createDiv({ cls: "quiz-summary" });
 			summary.createEl("h4", { text: "本次测验已完成" });
 			summary.createDiv({
-				text: `最终得分：${statistics.correctCount} / ${this.quiz.questions.length}（${statistics.accuracy ?? 0}%）`,
+				text: `本次得分：${statistics.scorePercent}%`,
 			});
 			summary.createDiv({
 				text: `首次正确率：${statistics.firstAccuracy ?? 0}%`,
@@ -542,6 +546,9 @@ export class QuizRenderer extends MarkdownRenderChild {
 			return;
 		}
 
+		if (statistics.answeredCount === this.quiz.questions.length) {
+			actions.createDiv({ cls: "quiz-summary", text: `本次得分：${statistics.scorePercent}%` });
+		}
 		const complete = actions.createEl("button", {
 			cls: "quiz-complete",
 			text: this.sessionActionPending ? "保存中…" : "完成测验",

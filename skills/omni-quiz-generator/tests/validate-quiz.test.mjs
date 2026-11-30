@@ -47,14 +47,15 @@ const questions = [
 		answers: ["State", "状态"],
 		caseSensitive: false,
 	},
+	{ id: "q005", type: "short_answer", level: "L2", question: "解释", referenceAnswer: "解释理由", rubric: ["说明理由"] },
 ];
 
 test("accepts all current Schema v2 question types", () => {
 	assert.deepEqual(validateQuiz(parseMarkdown(markdown(questions))), {
 		quizId: "test-quiz-001",
-		questionCount: 4,
+		questionCount: 5,
 		mode: "standard",
-		types: ["single", "multiple", "true_false", "fill_blank"],
+		types: ["single", "multiple", "true_false", "fill_blank", "short_answer"],
 		levelRange: { min: "L1", max: "L3" },
 	});
 });
@@ -86,6 +87,14 @@ test("rejects progress fields and mismatched difficulty", () => {
 		() => validateQuiz(parseMarkdown(markdown(questions, { min: "L1", max: "L2" }))),
 		/must match actual question range/,
 	);
+});
+
+test("rejects missing or duplicate scoring criteria", () => {
+	for (const rubric of [[], ["说明", " 说明 "]]) {
+		const invalid = structuredClone(questions);
+		invalid[4].rubric = rubric;
+		assert.throws(() => validateQuiz(parseMarkdown(markdown(invalid))), /rubric/);
+	}
 });
 
 test("rejects multiple quiz blocks", () => {

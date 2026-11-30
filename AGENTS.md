@@ -51,11 +51,11 @@ npm run dev
 - Progress identity is `<Markdown path>::<quiz.id> -> session -> question.id`.
 - Preserve `quiz.id` and semantically stable `question.id` values. Changing them disconnects history.
 - New quizzes use Schema v2. Legacy blocks without `schemaVersion` remain readable as quick, single-choice L1 quizzes.
-- Supported question types are only `single`, `multiple`, `true_false`, and `fill_blank` until the schema, parser, evaluator, renderer, analytics, generator skill, docs, and tests are changed together.
+- Supported question types are only `single`, `multiple`, `true_false`, `fill_blank`, and `short_answer` until the schema, parser, evaluator, renderer, analytics, generator skill, docs, and tests are changed together.
 - Attempts are append-only within a session. First-attempt accuracy must not be overwritten by retries.
 - A Markdown rename must migrate persisted history.
 - Never invent Obsidian APIs. Check the installed `obsidian` type declarations and `minAppVersion`.
-- Keep the plugin mobile-compatible: no unguarded Node runtime APIs, global `document`/`window`, regex lookbehind, or network dependency.
+- Keep the plugin mobile-compatible: no unguarded Node runtime APIs, global `document`/`window`, regex lookbehind, or mandatory network dependency for objective quizzes.
 
 ## Change workflow
 

@@ -59,6 +59,14 @@ title: 状态模式标准测验
       "answers": ["状态", "State"],
       "caseSensitive": false,
       "explanation": "每个状态对象负责对应状态下的行为。"
+    },
+    {
+      "id": "q005",
+      "type": "short_answer",
+      "level": "L3",
+      "question": "状态模式如何减少状态相关的条件分支？",
+      "referenceAnswer": "把各状态的行为封装到独立对象，调用方把操作委托给当前状态对象。",
+      "rubric": ["指出不同状态分别封装行为", "指出调用方委托给当前状态对象"]
     }
   ]
 }

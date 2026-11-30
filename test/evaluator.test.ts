@@ -3,7 +3,7 @@ import test from "node:test";
 import { evaluateAnswer } from "../src/evaluator";
 import type { QuizQuestion } from "../src/types";
 
-const questions: QuizQuestion[] = [
+const questions: Array<Exclude<QuizQuestion, { type: "short_answer" }>> = [
 	{
 		id: "single",
 		type: "single",

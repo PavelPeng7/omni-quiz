@@ -13,7 +13,7 @@ function normalizeFillAnswer(value: string, caseSensitive: boolean): string {
 }
 
 export function evaluateAnswer(
-	question: QuizQuestion,
+	question: Exclude<QuizQuestion, { type: "short_answer" }>,
 	answer: AnswerValue,
 ): boolean {
 	switch (question.type) {
@@ -55,5 +55,7 @@ export function formatCorrectAnswer(question: QuizQuestion): string {
 			return question.answer ? "正确" : "错误";
 		case "fill_blank":
 			return question.answers.join(" / ");
+		case "short_answer":
+			return question.referenceAnswer;
 	}
 }

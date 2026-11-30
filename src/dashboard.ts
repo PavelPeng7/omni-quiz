@@ -28,12 +28,14 @@ const QUESTION_TYPES: QuizQuestion["type"][] = [
 	"multiple",
 	"true_false",
 	"fill_blank",
+	"short_answer",
 ];
 const TYPE_LABELS: Record<QuizQuestion["type"], string> = {
 	single: "单选",
 	multiple: "多选",
 	true_false: "判断",
 	fill_blank: "填空",
+	short_answer: "简答",
 };
 const ACTIVITY_DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
 	year: "numeric",

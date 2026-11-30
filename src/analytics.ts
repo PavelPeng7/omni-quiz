@@ -98,7 +98,7 @@ function createLevelAnalytics(): Record<CognitiveLevel, LevelAnalytics> {
 }
 
 function createTypeCounts(): Record<QuizQuestion["type"], number> {
-	return { single: 0, multiple: 0, true_false: 0, fill_blank: 0 };
+	return { single: 0, multiple: 0, true_false: 0, fill_blank: 0, short_answer: 0 };
 }
 
 function getCurrentSession(history: QuizHistory | undefined): QuizSession | undefined {
