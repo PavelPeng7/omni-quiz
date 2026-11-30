@@ -5,7 +5,7 @@
 No active execution plan.
 
 The latest completed plan is archived at
-`../completed/2026-12-01-opencode-go.md`.
+`../completed/2026-12-01-quiz-context-menu.md`.
 
 ## Plan template
 

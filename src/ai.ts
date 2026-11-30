@@ -7,6 +7,13 @@ export const questionLabels = {
 
 export type Complete = (instruction: string, payload: unknown) => Promise<unknown>;
 
+export function quizMaterial(body: string, selection = "") {
+	const selected = selection.trim();
+	if (selected) return { text: selected, scope: "选区" };
+	const text = body.replace(/^\uFEFF?---[ \t]*\r?\n(?:[^\n]*\n)*?(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/, "");
+	return { text, scope: "正文" };
+}
+
 export interface GenerationOptions {
 	count: number;
 	types: QuizQuestion["type"][];

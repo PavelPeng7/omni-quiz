@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { generateQuiz, gradeAnswer, type GenerationOptions } from "../src/ai";
+import { generateQuiz, gradeAnswer, quizMaterial, type GenerationOptions } from "../src/ai";
 import { normalizePluginData, QuizStorage } from "../src/storage";
 import type { QuizData, ShortAnswerQuestion } from "../src/types";
 
@@ -10,6 +10,13 @@ const question: ShortAnswerQuestion = {
 };
 const options: GenerationOptions = { count: 5, types: ["short_answer"], min: "L1", max: "L3" };
 const quiz: QuizData = { schemaVersion: 2, id: "sample", title: "测验", mode: "standard", questions: [question] };
+
+test("editor selections take precedence and file generation uses only the Markdown body", () => {
+	const body = "\uFEFF---\r\ntags: [private]\r\n---\r\n第一段\n---\n第二段";
+	assert.deepEqual(quizMaterial(body, " 第二段 "), { text: "第二段", scope: "选区" });
+	assert.deepEqual(quizMaterial(body), { text: "第一段\n---\n第二段", scope: "正文" });
+	assert.deepEqual(quizMaterial("---\n---\n正文\n---\n结尾", " "), { text: "正文\n---\n结尾", scope: "正文" });
+});
 
 test("connection settings reject credentials embedded in URLs before persisting", async () => {
 	let writes = 0;

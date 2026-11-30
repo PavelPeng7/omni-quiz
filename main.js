@@ -220,6 +220,12 @@ var questionLabels = {
   fill_blank: "\u586B\u7A7A",
   short_answer: "\u7B80\u7B54"
 };
+function quizMaterial(body, selection = "") {
+  const selected = selection.trim();
+  if (selected) return { text: selected, scope: "\u9009\u533A" };
+  const text = body.replace(/^\uFEFF?---[ \t]*\r?\n(?:[^\n]*\n)*?(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/, "");
+  return { text, scope: "\u6B63\u6587" };
+}
 async function generateQuiz(complete, material, options) {
   if (!material.trim()) throw new Error("\u6CA1\u6709\u53EF\u7528\u4E8E\u51FA\u9898\u7684\u6B63\u6587");
   if (!Number.isSafeInteger(options.count) || options.count < 1 || !options.types.length || options.min > options.max)
@@ -2395,17 +2401,36 @@ var OmniQuizPlugin = class extends import_obsidian4.Plugin {
     const focusCoordinator = new QuizFocusCoordinator();
     const ai = new AiSettings(this, storage);
     this.addSettingTab(ai);
+    const openGenerator = (file, body, selection = "") => {
+      const material = quizMaterial(body, selection);
+      new GenerateQuizModal(this.app, file, material.text, material.scope, ai.complete).open();
+    };
+    const addGenerateItem = (menu, generate) => {
+      menu.addItem((item) => item.setTitle("\u751F\u6210 AI \u6D4B\u9A8C").setIcon("list-checks").onClick(generate));
+    };
     this.addCommand({
       id: "generate-quiz",
       name: "\u4ECE\u5F53\u524D\u7B14\u8BB0\u751F\u6210 AI \u6D4B\u9A8C",
       editorCallback: (editor, view) => {
-        if (!view.file) return;
-        const selection = editor.getSelection();
-        const body = editor.getValue();
-        const material = selection.trim() || body.replace(/^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/, "");
-        new GenerateQuizModal(this.app, view.file, material, selection.trim() ? "\u9009\u533A" : "\u6B63\u6587", ai.complete).open();
+        if (view.file) openGenerator(view.file, editor.getValue(), editor.getSelection());
       }
     });
+    this.registerEvent(this.app.workspace.on("editor-menu", (menu, editor, info) => {
+      const file = info.file;
+      if (!file || file.extension.toLowerCase() !== "md") return;
+      const selection = editor.getSelection();
+      addGenerateItem(menu, () => openGenerator(file, editor.getValue(), selection));
+    }));
+    this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
+      if (!(file instanceof import_obsidian4.TFile) || file.extension.toLowerCase() !== "md") return;
+      addGenerateItem(menu, async () => {
+        try {
+          openGenerator(file, await this.app.vault.cachedRead(file));
+        } catch {
+          new import_obsidian4.Notice("\u65E0\u6CD5\u8BFB\u53D6\u8FD9\u7BC7\u7B14\u8BB0\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u540E\u518D\u8BD5");
+        }
+      });
+    }));
     this.registerView(
       QUIZ_DASHBOARD_VIEW,
       (leaf) => new QuizDashboardView(leaf, storage, focusCoordinator)

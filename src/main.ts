@@ -1,5 +1,6 @@
 import { AiSettings, GenerateQuizModal } from "./ai-ui";
-import { Plugin, TFile } from "obsidian";
+import { Notice, Plugin, TFile, type Menu } from "obsidian";
+import { quizMaterial } from "./ai";
 import { QUIZ_DASHBOARD_VIEW, QuizDashboardView } from "./dashboard";
 import { QuizFocusCoordinator } from "./navigation";
 import { parseQuiz, QuizParseError } from "./parser";
@@ -15,16 +16,35 @@ export default class OmniQuizPlugin extends Plugin {
 		const focusCoordinator = new QuizFocusCoordinator();
 		const ai = new AiSettings(this, storage);
 		this.addSettingTab(ai);
+		const openGenerator = (file: TFile, body: string, selection = "") => {
+			const material = quizMaterial(body, selection);
+			new GenerateQuizModal(this.app, file, material.text, material.scope, ai.complete).open();
+		};
+		const addGenerateItem = (menu: Menu, generate: () => void) => {
+			menu.addItem(item => item.setTitle("生成 AI 测验").setIcon("list-checks").onClick(generate));
+		};
 		this.addCommand({
 			id: "generate-quiz", name: "从当前笔记生成 AI 测验",
 			editorCallback: (editor, view) => {
-				if (!view.file) return;
-				const selection = editor.getSelection();
-				const body = editor.getValue();
-				const material = selection.trim() || body.replace(/^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/, "");
-				new GenerateQuizModal(this.app, view.file, material, selection.trim() ? "选区" : "正文", ai.complete).open();
+				if (view.file) openGenerator(view.file, editor.getValue(), editor.getSelection());
 			},
 		});
+		this.registerEvent(this.app.workspace.on("editor-menu", (menu, editor, info) => {
+			const file = info.file;
+			if (!file || file.extension.toLowerCase() !== "md") return;
+			const selection = editor.getSelection();
+			addGenerateItem(menu, () => openGenerator(file, editor.getValue(), selection));
+		}));
+		this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
+			if (!(file instanceof TFile) || file.extension.toLowerCase() !== "md") return;
+			addGenerateItem(menu, async () => {
+				try {
+					openGenerator(file, await this.app.vault.cachedRead(file));
+				} catch {
+					new Notice("无法读取这篇笔记，请重新打开后再试");
+				}
+			});
+		}));
 
 		this.registerView(
 			QUIZ_DASHBOARD_VIEW,
