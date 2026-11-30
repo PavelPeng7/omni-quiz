@@ -11,6 +11,18 @@ const question: ShortAnswerQuestion = {
 const options: GenerationOptions = { count: 5, types: ["short_answer"], min: "L1", max: "L3" };
 const quiz: QuizData = { schemaVersion: 2, id: "sample", title: "测验", mode: "standard", questions: [question] };
 
+test("connection settings reject credentials embedded in URLs before persisting", async () => {
+	let writes = 0;
+	const storage = new QuizStorage(normalizePluginData(null), async () => { writes++; });
+	for (const baseUrl of ["https://user:password@example.com", "https://example.com/v1?key=test"]) {
+		const ai = { baseUrl, model: "mock" };
+		await assert.rejects(async () => storage.saveConnection(ai));
+		assert.equal(normalizePluginData({ schemaVersion: 2, quizzes: {}, ai }).ai, undefined);
+	}
+	assert.equal(writes, 0);
+	assert.equal(storage.getConnection().baseUrl, "");
+});
+
 test("generation validates the requested range, type and rubric before preview", async () => {
 	const complete = async () => ({ quiz, reason: "材料只支持一道题" });
 	const result = await generateQuiz(complete, "笔记", options);
@@ -32,6 +44,12 @@ test("grading transmits only this question and rejects incomplete or non-boolean
 	for (const invalid of [[true], [true, true, "false"], null]) {
 		await assert.rejects(gradeAnswer(async () => ({ matches: invalid }), question, "甲乙"));
 	}
+});
+
+test("generation rejects a quoted boolean before the quiz can be saved", async () => {
+	const invalid = { id: "q1", type: "true_false", level: "L1", question: "判断", answer: "true" };
+	await assert.rejects(generateQuiz(async () => ({ quiz: { ...quiz, questions: [invalid] } }),
+		"笔记", { ...options, count: 1, types: ["true_false"] }), /布尔值/);
 });
 
 test("partial credit survives reload, weights questions equally and preserves first-attempt accuracy", async () => {

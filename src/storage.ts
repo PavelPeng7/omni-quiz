@@ -1,3 +1,4 @@
+import { parseApiBaseUrl } from "./connection";
 import type {
 	AiConnection,
 	AnswerValue,
@@ -100,7 +101,8 @@ function parseV2Data(value: Record<string, unknown>): QuizPluginData | null {
 		};
 	}
 	const ai = value.ai;
-	return { schemaVersion: 2, quizzes, ...(isRecord(ai) && typeof ai.baseUrl === "string" && typeof ai.model === "string"
+	return { schemaVersion: 2, quizzes, ...(isRecord(ai) && typeof ai.baseUrl === "string" &&
+		(!ai.baseUrl || parseApiBaseUrl(ai.baseUrl)) && typeof ai.model === "string"
 		? { ai: { baseUrl: ai.baseUrl, model: ai.model } } : {}) };
 }
 
@@ -231,6 +233,9 @@ export class QuizStorage {
 	}
 
 	saveConnection(connection: AiConnection): Promise<void> {
+		if (connection.baseUrl && !parseApiBaseUrl(connection.baseUrl)) {
+			return Promise.reject(new Error("请填写不含账号、密码、查询参数或片段的 HTTP 或 HTTPS API 基础地址"));
+		}
 		this.data.ai = { ...connection };
 		return this.enqueuePersist();
 	}

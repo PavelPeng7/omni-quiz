@@ -4,13 +4,8 @@
 
 No active execution plan.
 
-The engineering harness is ready. Before starting multi-file work:
-
-1. State one observable objective.
-2. Link the relevant product requirement and design decision.
-3. List small, verifiable work items.
-4. Record validation evidence and deviations as work proceeds.
-5. Archive the completed record in `../completed/`.
+The latest completed plan is archived at
+`../completed/2026-12-01-desktop-quiz-acceptance.md`.
 
 ## Plan template
 

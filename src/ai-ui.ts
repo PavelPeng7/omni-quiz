@@ -1,6 +1,7 @@
 import { App, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, requestUrl } from "obsidian";
 import { generateQuiz, questionLabels, type Complete, type GenerationOptions } from "./ai";
 import { formatCorrectAnswer } from "./evaluator";
+import { parseApiBaseUrl } from "./connection";
 import type { QuizStorage } from "./storage";
 import type { CognitiveLevel, QuizData } from "./types";
 
@@ -20,10 +21,8 @@ export class AiSettings extends PluginSettingTab {
 	readonly complete: Complete = async (instruction, payload) => {
 		const { baseUrl, model } = this.storage.getConnection();
 		if (!baseUrl || !model) throw new Error("请在 Omni Quiz 设置中填写 API 地址和模型名");
-		let url: URL;
-		try { url = new URL(baseUrl); } catch { throw new Error("API 地址无效"); }
-		if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash)
-			throw new Error("请填写完整的 HTTP 或 HTTPS API 基础地址");
+		const url = parseApiBaseUrl(baseUrl);
+		if (!url) throw new Error("API 地址无效");
 		url.pathname = url.pathname.replace(/\/+$/, "") + "/chat/completions";
 		const key = this.key;
 		const response = await requestUrl({
@@ -61,11 +60,11 @@ export class AiSettings extends PluginSettingTab {
 			});
 		new Setting(root).addButton(button => button.setButtonText("保存连接").onClick(async () => {
 			try {
+				await this.storage.saveConnection(connection);
 				if (this.app.secretStorage) this.app.secretStorage.setSecret(secretId, key);
 				else this.sessionKey = key;
-				await this.storage.saveConnection(connection);
 				new Notice("AI 连接设置已保存");
-			} catch { new Notice("保存连接失败，请重试"); }
+			} catch { new Notice("保存失败，请检查 API 基础地址并重试"); }
 		}));
 	}
 }
